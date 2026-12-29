@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>パス速度 vs 守備アプローチ半径シミュレーター</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #020617;
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+    input[type="range"] {
+      accent-color: #38bdf8;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- ヘッダー -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-800 pb-4">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">
+          パス速度 vs 守備アプローチ半径シミュレーター
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-400 mt-1">
+          グラウンダー／浮き球の到達時間と、守備者が寄せられる「アプローチ円」をリアルタイム比較
+        </p>
+      </div>
+      <div class="flex items-center gap-2.5">
+        <button id="btnPlayPause" type="button"
+          class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm transition cursor-pointer">
+          <span id="playIcon">▶</span>
+          <span id="playLabel">再生</span>
+        </button>
+        <button id="btnReset" type="button"
+          class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm border border-slate-700 transition cursor-pointer">
+          リセット
+        </button>
+      </div>
+    </header>
+
+    <!-- メインレイアウト -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- 左：コントロールパネル -->
+      <section class="lg:col-span-5 space-y-4">
+        <!-- パス種別 -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-slate-200">パス種別</h2>
+            <span id="passModeBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
+              グラウンダー
+            </span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="modeGround" type="button" data-mode="ground"
+              class="px-3 py-2 rounded-xl text-sm font-medium bg-sky-500 text-slate-950 transition cursor-pointer">
+              グラウンダー
+            </button>
+            <button id="modeLofted" type="button" data-mode="lofted"
+              class="px-3 py-2 rounded-xl text-sm font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition cursor-pointer">
+              浮き球
+            </button>
+          </div>
+
+          <!-- 芝コンディション（グラウンダー時） -->
+          <div id="surfaceSection" class="space-y-2 pt-1">
+            <label class="block text-xs text-slate-400">芝コンディション（減速係数）</label>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" data-surface="dry"
+                class="surface-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-500 text-slate-950 cursor-pointer">
+                天然芝・乾燥
+              </button>
+              <button type="button" data-surface="wet"
+                class="surface-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 cursor-pointer">
+                濡れた芝
+              </button>
+              <button type="button" data-surface="turf"
+                class="surface-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 cursor-pointer">
+                人工芝
+              </button>
+            </div>
+          </div>
+
+          <!-- 弾道（浮き球時） -->
+          <div id="trajectorySection" class="space-y-2 pt-1 hidden">
+            <label class="block text-xs text-slate-400">弾道タイプ（滞空補正）</label>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" data-trajectory="liner"
+                class="trajectory-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 cursor-pointer">
+                ライナー
+              </button>
+              <button type="button" data-trajectory="standard"
+                class="trajectory-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-sky-500 text-slate-950 cursor-pointer">
+                標準
+              </button>
+              <button type="button" data-trajectory="lob"
+                class="trajectory-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 cursor-pointer">
+                ロブ
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- パスパラメータ -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-4">
+          <h2 class="text-sm font-semibold text-slate-200">パス条件</h2>
+
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-400">パス距離</span>
+              <span id="distanceValue" class="font-semibold text-emerald-300">15 m</span>
+            </div>
+            <input id="distanceSlider" type="range" min="5" max="50" step="1" value="15" class="w-full" />
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-400">初速（パス速度）</span>
+              <span id="passSpeedValue" class="font-semibold text-sky-300">50 km/h</span>
+            </div>
+            <input id="passSpeedSlider" type="range" min="0" max="100" step="1" value="50" class="w-full" />
+            <div class="grid grid-cols-3 gap-1.5 pt-1">
+              <button type="button" data-pass-preset="35"
+                class="pass-preset px-2 py-1 rounded-lg text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer">
+                ショート 35
+              </button>
+              <button type="button" data-pass-preset="55"
+                class="pass-preset px-2 py-1 rounded-lg text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer">
+                ミドル 55
+              </button>
+              <button type="button" data-pass-preset="70"
+                class="pass-preset px-2 py-1 rounded-lg text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer">
+                ロング 70
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 守備者パラメータ -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-4">
+          <h2 class="text-sm font-semibold text-slate-200">守備者条件</h2>
+
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-400">認知・反応ラグ（マイナス＝予測先行）</span>
+              <span id="reactionValue" class="font-semibold text-amber-300">0.30 s</span>
+            </div>
+            <input id="reactionSlider" type="range" min="-1.0" max="1.0" step="0.05" value="0.30" class="w-full" />
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-400">守備者の最高走速度</span>
+              <span id="defSpeedValue" class="font-semibold text-amber-300">25.7 km/h</span>
+            </div>
+            <input id="defSpeedSlider" type="range" min="4" max="36" step="0.1" value="25.7" class="w-full" />
+            <!-- 50m走基準プリセット（3x2・守備状態とは連動しない） -->
+            <div class="grid grid-cols-3 gap-1.5 pt-1">
+              <button type="button" data-def-preset="5.5"
+                class="def-preset px-2 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer">
+                歩き
+              </button>
+              <button type="button" data-def-preset="11.0"
+                class="def-preset px-2 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer">
+                ジョグ
+              </button>
+              <button type="button" data-def-preset="20.0"
+                class="def-preset px-2 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer">
+                50m 9秒
+              </button>
+              <button type="button" data-def-preset="22.5"
+                class="def-preset px-2 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer">
+                50m 8秒
+              </button>
+              <button type="button" data-def-preset="25.7"
+                class="def-preset px-2 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer">
+                50m 7秒
+              </button>
+              <button type="button" data-def-preset="30.0"
+                class="def-preset px-2 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer">
+                50m 6秒
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="defStateSelect" class="block text-xs text-slate-400">守備者の初期状態</label>
+            <select id="defStateSelect"
+              class="w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-sm text-slate-100">
+              <option value="stop">停止スタート（立ち上がり加速あり）</option>
+              <option value="jog">ジョグ助走中（即トップスピード）</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- 右：数値カード＋ピッチ俯瞰図 -->
+      <section class="lg:col-span-7 space-y-4">
+        <!-- 数値カード -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+            <div class="text-xs text-slate-400">守備アプローチ半径</div>
+            <div id="radiusMain" class="text-2xl font-bold text-amber-300 mt-1">-- m</div>
+            <div id="radiusSub" class="text-xs text-slate-400 mt-1">計算中</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+            <div class="text-xs text-slate-400">ボール到達時間</div>
+            <div id="arrivalMain" class="text-2xl font-bold text-sky-300 mt-1">-- s</div>
+            <div id="arrivalSub" class="text-xs text-slate-400 mt-1">着弾速度 -- km/h</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+            <div class="text-xs text-slate-400">実効スプリント時間</div>
+            <div id="runTimeMain" class="text-2xl font-bold text-emerald-300 mt-1">-- s</div>
+            <div id="runTimeSub" class="text-xs text-slate-400 mt-1">反応ラグ 0.30s</div>
+          </div>
+        </div>
+
+        <!-- ピッチ俯瞰図 -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold text-slate-200">ピッチ俯瞰図</h2>
+            <div class="flex items-center gap-4 text-xs text-slate-300">
+              <span class="inline-flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>出し手
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>受け手
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>守備者
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <span class="w-3 h-3 rounded-full border border-dashed border-amber-300"></span>アプローチ円
+              </span>
+            </div>
+          </div>
+
+          <div class="w-full h-72 sm:h-80 rounded-xl overflow-hidden border border-slate-800 bg-emerald-950">
+            <canvas id="pitchCanvas" class="w-full h-full block"></canvas>
+          </div>
+
+          <!-- タイムライン -->
+          <div class="flex items-center gap-3 pt-1">
+            <input id="scrubSlider" type="range" min="0" max="1" step="0.005" value="0" class="flex-1" />
+            <span id="timeReadout" class="text-xs font-mono text-slate-300 w-14 text-right">0.00s</span>
+            <span id="phaseReadout" class="text-[11px] text-amber-300 font-medium shrink-0">反応ラグ中</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const state = {
+        mode: 'ground',
+        surface: 'dry',
+        trajectory: 'standard',
+        distance: 15,
+        passSpeedKmh: 50,
+        defSpeedKmh: 25.7,
+        reactionLag: 0.30,
+        defState: 'stop',
+        simTime: 0,
+        playing: false,
+        lastFrameTime: 0,
+        rafId: null
+      };
+
+      const el = {
+        btnPlayPause: document.getElementById('btnPlayPause'),
+        playIcon: document.getElementById('playIcon'),
+        playLabel: document.getElementById('playLabel'),
+        btnReset: document.getElementById('btnReset'),
+        modeGround: document.getElementById('modeGround'),
+        modeLofted: document.getElementById('modeLofted'),
+        passModeBadge: document.getElementById('passModeBadge'),
+        surfaceSection: document.getElementById('surfaceSection'),
+        trajectorySection: document.getElementById('trajectorySection'),
+        distanceSlider: document.getElementById('distanceSlider'),
+        distanceValue: document.getElementById('distanceValue'),
+        passSpeedSlider: document.getElementById('passSpeedSlider'),
+        passSpeedValue: document.getElementById('passSpeedValue'),
+        defSpeedSlider: document.getElementById('defSpeedSlider'),
+        defSpeedValue: document.getElementById('defSpeedValue'),
+        reactionSlider: document.getElementById('reactionSlider'),
+        reactionValue: document.getElementById('reactionValue'),
+        defStateSelect: document.getElementById('defStateSelect'),
+        radiusMain: document.getElementById('radiusMain'),
+        radiusSub: document.getElementById('radiusSub'),
+        arrivalMain: document.getElementById('arrivalMain'),
+        arrivalSub: document.getElementById('arrivalSub'),
+        runTimeMain: document.getElementById('runTimeMain'),
+        runTimeSub: document.getElementById('runTimeSub'),
+        canvas: document.getElementById('pitchCanvas'),
+        scrubSlider: document.getElementById('scrubSlider'),
+        timeReadout: document.getElementById('timeReadout'),
+        phaseReadout: document.getElementById('phaseReadout')
+      };
+
+      const ctx = el.canvas.getContext('2d');
+
+      const SURFACE_DECEL = {
+        dry: 3.6,
+        wet: 2.5,
+        turf: 4.2
+      };
+
+      const TRAJECTORY_FACTOR = {
+        liner: 1.04,
+        standard: 1.22,
+        lob: 1.48
+      };
+
+      const kmhToMs = (kmh) => kmh / 3.6;
+      const msToKmh = (ms) => ms * 3.6;
+
+      function computeSimulation() {
+        const d = Number(state.distance);
+        const v0 = kmhToMs(Number(state.passSpeedKmh));
+        const vMax = kmhToMs(Number(state.defSpeedKmh));
+        const lag = Number(state.reactionLag);
+
+        let reachable = false;
+        let arrivalTime = 0;
+        let arrivalSpeedMs = 0;
+        let stopDistance = 0;
+
+        if (state.mode === 'ground') {
+          const decel = SURFACE_DECEL[state.surface] || 3.6;
+          if (v0 > 0) {
+            stopDistance = (v0 * v0) / (2 * decel);
+            const disc = v0 * v0 - 2 * decel * d;
+            if (disc >= 0 && d <= stopDistance) {
+              reachable = true;
+              arrivalTime = (v0 - Math.sqrt(disc)) / decel;
+              arrivalSpeedMs = Math.max(0, v0 - decel * arrivalTime);
+            }
+          }
+        } else {
+          const factor = TRAJECTORY_FACTOR[state.trajectory] || 1.22;
+          if (v0 > 0) {
+            reachable = true;
+            arrivalTime = (d / v0) * factor;
+            arrivalSpeedMs = v0 * 0.92;
+          }
+        }
+
+        const effectiveRunTime = reachable ? Math.max(0, arrivalTime - lag) : 0;
+
+        let approachRadius = 0;
+        if (reachable && effectiveRunTime > 0 && vMax > 0) {
+          if (state.defState === 'stop') {
+            const accel = 5.5;
+            const tAccel = vMax / accel;
+            if (effectiveRunTime <= tAccel) {
+              approachRadius = 0.5 * accel * effectiveRunTime * effectiveRunTime;
+            } else {
+              approachRadius = 0.5 * accel * tAccel * tAccel + vMax * (effectiveRunTime - tAccel);
+            }
+          } else {
+            approachRadius = vMax * effectiveRunTime;
+          }
+        }
+
+        return {
+          reachable,
+          arrivalTime,
+          arrivalSpeedKmh: msToKmh(arrivalSpeedMs),
+          stopDistance,
+          reactionLag: lag,
+          effectiveRunTime,
+          approachRadius
+        };
+      }
+
+      function computeRadiusAtTime(t, res) {
+        if (!res.reachable) return 0;
+        const elapsed = Math.min(t, res.arrivalTime);
+        const tRun = elapsed - res.reactionLag;
+        if (tRun <= 0) return 0;
+        const vMax = kmhToMs(Number(state.defSpeedKmh));
+        if (vMax <= 0) return 0;
+
+        if (state.defState === 'stop') {
+          const accel = 5.5;
+          const tAccel = vMax / accel;
+          if (tRun <= tAccel) return 0.5 * accel * tRun * tRun;
+          return 0.5 * accel * tAccel * tAccel + vMax * (tRun - tAccel);
+        }
+        return vMax * tRun;
+      }
+
+      function syncControlsFromState() {
+        const isGround = state.mode === 'ground';
+        el.modeGround.className = isGround
+          ? 'px-3 py-2 rounded-xl text-sm font-medium bg-sky-500 text-slate-950 transition cursor-pointer'
+          : 'px-3 py-2 rounded-xl text-sm font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition cursor-pointer';
+        el.modeLofted.className = !isGround
+          ? 'px-3 py-2 rounded-xl text-sm font-medium bg-sky-500 text-slate-950 transition cursor-pointer'
+          : 'px-3 py-2 rounded-xl text-sm font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 transition cursor-pointer';
+
+        el.passModeBadge.textContent = isGround ? 'グラウンダー' : '浮き球';
+        el.surfaceSection.classList.toggle('hidden', !isGround);
+        el.trajectorySection.classList.toggle('hidden', isGround);
+
+        document.querySelectorAll('.surface-btn').forEach((btn) => {
+          const active = btn.dataset.surface === state.surface;
+          btn.className = active
+            ? 'surface-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-500 text-slate-950 cursor-pointer'
+            : 'surface-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 cursor-pointer';
+        });
+
+        document.querySelectorAll('.trajectory-btn').forEach((btn) => {
+          const active = btn.dataset.trajectory === state.trajectory;
+          btn.className = active
+            ? 'trajectory-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-sky-500 text-slate-950 cursor-pointer'
+            : 'trajectory-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 cursor-pointer';
+        });
+
+        document.querySelectorAll('.def-preset').forEach((btn) => {
+          const active = Math.abs(Number(btn.dataset.defPreset) - Number(state.defSpeedKmh)) < 0.25;
+          btn.className = active
+            ? 'def-preset px-2 py-1.5 rounded-lg text-xs font-semibold bg-amber-400 text-slate-950 border border-amber-300 cursor-pointer'
+            : 'def-preset px-2 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer';
+        });
+
+        el.distanceSlider.value = String(state.distance);
+        el.distanceValue.textContent = `${state.distance} m`;
+
+        el.passSpeedSlider.value = String(state.passSpeedKmh);
+        el.passSpeedValue.textContent = `${state.passSpeedKmh} km/h`;
+
+        el.defSpeedSlider.value = String(state.defSpeedKmh);
+        el.defSpeedValue.textContent = `${Number(state.defSpeedKmh).toFixed(1)} km/h`;
+
+        el.reactionSlider.value = String(state.reactionLag);
+        const lagVal = Number(state.reactionLag);
+        el.reactionValue.textContent = lagVal < 0
+          ? `${lagVal.toFixed(2)} s（予測）`
+          : `${lagVal.toFixed(2)} s`;
+
+        el.defStateSelect.value = state.defState;
+      }
+
+      function updateReadouts(res) {
+        if (!res.reachable) {
+          el.radiusMain.textContent = '到達不可';
+          el.radiusSub.textContent = `停止距離 ${res.stopDistance.toFixed(1)} m`;
+          el.arrivalMain.textContent = '-- s';
+          el.arrivalSub.textContent = '芝の摩擦で減速停止';
+          el.runTimeMain.textContent = '0.00 s';
+          el.runTimeSub.textContent = `反応ラグ ${res.reactionLag.toFixed(2)}s`;
+          return;
+        }
+
+        el.radiusMain.textContent = `${res.approachRadius.toFixed(1)} m`;
+        const ratio = state.distance > 0 ? (res.approachRadius / state.distance) * 100 : 0;
+        el.radiusSub.textContent = `パス距離比 ${ratio.toFixed(0)}%`;
+
+        el.arrivalMain.textContent = `${res.arrivalTime.toFixed(2)} s`;
+        el.arrivalSub.textContent = `着弾速度 ${res.arrivalSpeedKmh.toFixed(1)} km/h`;
+
+        el.runTimeMain.textContent = `${res.effectiveRunTime.toFixed(2)} s`;
+        el.runTimeSub.textContent = res.reactionLag < 0
+          ? `予測先行 ${Math.abs(res.reactionLag).toFixed(2)}s`
+          : `反応ラグ ${res.reactionLag.toFixed(2)}s`;
+      }
+
+      function resizeCanvas() {
+        const rect = el.canvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        const w = Math.max(1, Math.round(rect.width * dpr));
+        const h = Math.max(1, Math.round(rect.height * dpr));
+        if (el.canvas.width !== w || el.canvas.height !== h) {
+          el.canvas.width = w;
+          el.canvas.height = h;
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function drawPlayerMarker(x, y, color, label) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, 9, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#0f172a';
+        ctx.stroke();
+
+        ctx.font = '600 12px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(label, x, y + 24);
+        ctx.restore();
+      }
+
+      function drawSimulation(res) {
+        resizeCanvas();
+        const rect = el.canvas.getBoundingClientRect();
+        const w = rect.width;
+        const h = rect.height;
+
+        ctx.clearRect(0, 0, w, h);
+
+        const stripes = 10;
+        const stripeW = w / stripes;
+        for (let i = 0; i < stripes; i++) {
+          ctx.fillStyle = i % 2 === 0 ? '#064e3b' : '#065f46';
+          ctx.fillRect(i * stripeW, 0, stripeW + 1, h);
+        }
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(14, 14, w - 28, h - 28);
+
+        const padX = Math.max(48, w * 0.1);
+        const maxSpan = w - padX * 2;
+        const distRatio = (state.distance - 5) / (50 - 5);
+        const span = maxSpan * (0.30 + 0.55 * Math.max(0, Math.min(1, distRatio)));
+        const passerX = (w - span) * 0.5;
+        const receiverX = passerX + span;
+        const pitchY = h * 0.55;
+        const pxPerMeter = span / Math.max(1, state.distance);
+
+        ctx.save();
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(passerX, pitchY);
+        ctx.lineTo(receiverX, pitchY);
+        ctx.stroke();
+        ctx.restore();
+
+        // パス距離ラベルと両端ティック描画
+        const midX = (passerX + receiverX) * 0.5;
+        const distLabel = `${state.distance} m`;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(passerX, pitchY - 6);
+        ctx.lineTo(passerX, pitchY + 6);
+        ctx.moveTo(receiverX, pitchY - 6);
+        ctx.lineTo(receiverX, pitchY + 6);
+        ctx.stroke();
+
+        ctx.font = '600 12px Inter, sans-serif';
+        const textW = ctx.measureText(distLabel).width;
+        const badgeW = textW + 16;
+        const badgeH = 22;
+        const badgeX = midX - badgeW * 0.5;
+        const badgeY = pitchY + 12;
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
+        ctx.beginPath();
+        ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 6);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText(distLabel, midX, badgeY + badgeH * 0.5);
+        ctx.restore();
+
+        // アプローチ円（上限クランプなし・物理半径をそのまま描画しつつ、円のみ0.7倍の比率に縮小）
+        const circleVisualScale = 0.7;
+        const finalRadiusPx = res.reachable ? res.approachRadius * pxPerMeter * circleVisualScale : 0;
+        const clampedT = res.reachable ? Math.max(0, Math.min(state.simTime, res.arrivalTime)) : 0;
+        const liveRadiusM = computeRadiusAtTime(clampedT, res);
+        const liveRadiusPx = liveRadiusM * pxPerMeter * circleVisualScale;
+
+        if (res.reachable && finalRadiusPx > 0) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(receiverX, pitchY, finalRadiusPx, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.14)';
+          ctx.fill();
+          ctx.setLineDash([7, 5]);
+          ctx.strokeStyle = 'rgba(252, 211, 77, 0.85)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        const progress = res.reachable && res.arrivalTime > 0 ? clampedT / res.arrivalTime : 0;
+        const ballX = passerX + (receiverX - passerX) * progress;
+        const arcHeight = state.mode === 'lofted'
+          ? (state.trajectory === 'lob' ? 54 : state.trajectory === 'standard' ? 32 : 16) * Math.sin(Math.PI * progress)
+          : 0;
+        const ballY = pitchY - arcHeight;
+        if (state.mode === 'lofted') {
+          ctx.save();
+          ctx.beginPath();
+          for (let i = 0; i <= 32; i++) {
+            const p = i / 32;
+            const x = passerX + (receiverX - passerX) * p;
+            const lift = (state.trajectory === 'lob' ? 54 : state.trajectory === 'standard' ? 32 : 16) * Math.sin(Math.PI * p);
+            const y = pitchY - lift;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.setLineDash(progress > 0 ? [] : [5, 5]);
+          ctx.strokeStyle = progress > 0 ? 'rgba(125, 211, 252, 0.65)' : 'rgba(125, 211, 252, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        drawPlayerMarker(passerX, pitchY, '#38bdf8', '出し手');
+        drawPlayerMarker(receiverX, pitchY, '#34d399', '受け手');
+
+        // 守備者マーカー（初期表示でも常時表示）
+        const defAngle = -Math.PI * 0.72;
+        const defOffsetPx = Math.max(0, finalRadiusPx - liveRadiusPx);
+        const defX = receiverX + Math.cos(defAngle) * defOffsetPx;
+        const defY = pitchY + Math.sin(defAngle) * defOffsetPx;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(defX, defY, 15, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+        drawPlayerMarker(defX, defY, '#fbbf24', '守備者');
+
+        ctx.beginPath();
+        ctx.arc(ballX, ballY, 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#0f172a';
+        ctx.stroke();
+
+        el.scrubSlider.value = String(progress);
+        el.timeReadout.textContent = `${clampedT.toFixed(2)}s`;
+        if (res.reactionLag < 0 && progress < 0.999) {
+          el.phaseReadout.textContent = '予測先行中';
+          el.phaseReadout.className = 'text-[11px] text-sky-300 font-medium shrink-0';
+        } else if (clampedT < res.reactionLag) {
+          el.phaseReadout.textContent = '反応ラグ中';
+          el.phaseReadout.className = 'text-[11px] text-rose-300 font-medium shrink-0';
+        } else if (progress >= 0.999) {
+          el.phaseReadout.textContent = '到達完了';
+          el.phaseReadout.className = 'text-[11px] text-emerald-300 font-medium shrink-0';
+        } else {
+          el.phaseReadout.textContent = 'アプローチ中';
+          el.phaseReadout.className = 'text-[11px] text-amber-300 font-medium shrink-0';
+        }
+      }
+
+      function stopAnimation() {
+        state.playing = false;
+        if (state.rafId !== null) {
+          cancelAnimationFrame(state.rafId);
+          state.rafId = null;
+        }
+        el.playIcon.textContent = '▶';
+        el.playLabel.textContent = '再生';
+      }
+
+      function tick(now) {
+        if (!state.playing) return;
+        const dt = state.lastFrameTime ? (now - state.lastFrameTime) / 1000 : 0;
+        state.lastFrameTime = now;
+
+        const res = computeSimulation();
+        const duration = res.reachable ? Math.max(0.1, res.arrivalTime) : 1.0;
+        state.simTime += Math.min(dt, 0.05);
+
+        if (state.simTime >= duration) {
+          state.simTime = duration;
+          updateReadouts(res);
+          drawSimulation(res);
+          stopAnimation();
+          return;
+        }
+
+        updateReadouts(res);
+        drawSimulation(res);
+        state.rafId = requestAnimationFrame(tick);
+      }
+
+      function startAnimation() {
+        const res = computeSimulation();
+        const duration = res.reachable ? Math.max(0.1, res.arrivalTime) : 1.0;
+        if (state.simTime >= duration) state.simTime = 0;
+        state.playing = true;
+        state.lastFrameTime = performance.now();
+        el.playIcon.textContent = '⏸';
+        el.playLabel.textContent = '一時停止';
+        state.rafId = requestAnimationFrame(tick);
+      }
+
+      function refresh(resetToStart = false) {
+        const res = computeSimulation();
+        if (resetToStart) {
+          stopAnimation();
+          state.simTime = 0;
+        }
+        syncControlsFromState();
+        updateReadouts(res);
+        drawSimulation(res);
+      }
+
+      el.btnPlayPause.addEventListener('click', () => (state.playing ? stopAnimation() : startAnimation()));
+
+      el.btnReset.addEventListener('click', () => {
+        state.mode = 'ground';
+        state.surface = 'dry';
+        state.trajectory = 'standard';
+        state.distance = 15;
+        state.passSpeedKmh = 50;
+        state.defSpeedKmh = 25.7;
+        state.reactionLag = 0.30;
+        state.defState = 'stop';
+        refresh(true);
+      });
+
+      [el.modeGround, el.modeLofted].forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.mode = btn.dataset.mode;
+          refresh(true);
+        });
+      });
+
+      document.querySelectorAll('.surface-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.surface = btn.dataset.surface;
+          refresh(true);
+        });
+      });
+
+      document.querySelectorAll('.trajectory-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.trajectory = btn.dataset.trajectory;
+          refresh(true);
+        });
+      });
+
+      el.distanceSlider.addEventListener('input', (e) => {
+        state.distance = Number(e.target.value);
+        refresh(true);
+      });
+
+      el.passSpeedSlider.addEventListener('input', (e) => {
+        state.passSpeedKmh = Number(e.target.value);
+        refresh(true);
+      });
+
+      document.querySelectorAll('.pass-preset').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.passSpeedKmh = Number(btn.dataset.passPreset);
+          refresh(true);
+        });
+      });
+
+      el.defSpeedSlider.addEventListener('input', (e) => {
+        state.defSpeedKmh = Number(e.target.value);
+        refresh(true);
+      });
+
+      document.querySelectorAll('.def-preset').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.defSpeedKmh = Number(btn.dataset.defPreset);
+          refresh(true);
+        });
+      });
+
+      el.reactionSlider.addEventListener('input', (e) => {
+        state.reactionLag = Number(e.target.value);
+        refresh(true);
+      });
+
+      el.defStateSelect.addEventListener('change', (e) => {
+        state.defState = e.target.value;
+        refresh(true);
+      });
+
+      el.scrubSlider.addEventListener('input', (e) => {
+        stopAnimation();
+        const res = computeSimulation();
+        const duration = res.reachable ? Math.max(0.1, res.arrivalTime) : 1.0;
+        state.simTime = Number(e.target.value) * duration;
+        updateReadouts(res);
+        drawSimulation(res);
+      });
+
+      window.addEventListener('resize', () => {
+        drawSimulation(computeSimulation());
+      });
+
+      refresh(true);
+    })();
+  </script>
+</body>
+</html>

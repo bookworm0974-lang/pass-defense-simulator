@@ -592,6 +592,33 @@
           ctx.strokeStyle = 'rgba(252, 211, 77, 0.85)';
           ctx.lineWidth = 2;
           ctx.stroke();
+
+          // 守備アプローチ半径の数値バッジを表示（キャンバス内に収まるようクランプ）
+          const radiusLabel = `半径 ${res.approachRadius.toFixed(1)} m`;
+          const labelAngle = -Math.PI * 0.5;
+          const rawLabelX = receiverX + Math.cos(labelAngle) * finalRadiusPx;
+          const rawLabelY = pitchY + Math.sin(labelAngle) * finalRadiusPx - 14;
+
+          ctx.font = '600 11px Inter, sans-serif';
+          const rTextW = ctx.measureText(radiusLabel).width;
+          const rBadgeW = rTextW + 14;
+          const rBadgeH = 20;
+          const rBadgeX = Math.max(20, Math.min(w - rBadgeW - 20, rawLabelX - rBadgeW * 0.5));
+          const rBadgeY = Math.max(20, Math.min(h - rBadgeH - 20, rawLabelY - rBadgeH * 0.5));
+
+          ctx.setLineDash([]);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+          ctx.beginPath();
+          ctx.roundRect(rBadgeX, rBadgeY, rBadgeW, rBadgeH, 6);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#fde68a';
+          ctx.fillText(radiusLabel, rBadgeX + rBadgeW * 0.5, rBadgeY + rBadgeH * 0.5);
           ctx.restore();
         }
 
